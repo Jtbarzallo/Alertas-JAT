@@ -11,3 +11,8 @@
 ## 15 dic 2026: v1.1.0
 - Nuevo botón "➕ Traer mensaje viejo o de otro chat": lee lo copiado de WhatsApp (uno o varios mensajes), separa nombre, fecha y texto, lo guarda en el historial y lo puede pegar en una factura.
 - WhatsApp no da nombre ni fecha al copiar un solo mensaje: se piden, y la fecha puede quedar vacía.
+
+## 15 dic 2026: v1.2.0
+- Primera factura real con nota: salió en una hoja nueva porque no cabía por poco. Ahora va en la primera hoja, debajo de "NO SE ADMITE DEVOLUCIÓN", y la letra se achica lo necesario.
+- La nota se mueve y se estira con el ratón; se guarda exactamente donde quedó. Avisa si tapa texto de la factura.
+- El aviso de WhatsApp real funcionó.

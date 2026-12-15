@@ -5,6 +5,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import pymupdf
 from alertas_jat import motor, sistema
 from alertas_jat.motor import Historial, LectorAvisos, categoria, leer_payload
+from alertas_jat import pegar_nota as pn
 from alertas_jat.pegar_nota import pegar
 
 T = tempfile.mkdtemp()
@@ -134,17 +135,44 @@ def pdf(nombre, llena=False, rot=0, frame=False):
 corto = "Llamar al cliente antes de entregar."
 for nombre, k in (("normal.pdf", {}), ("llena.pdf", {"llena": True}), ("girada.pdf", {"rot": 90}), ("marco.pdf", {"frame": True})):
     ruta = pdf(nombre, **k)
-    for tipo, t in (("corta", corto), ("larga", corto * 8), ("muy larga", corto * 150), ("rara", "Ñandú ✅ <b>x</b> & ok\nfin")):
+    for tipo, t in (("corta", corto), ("larga", corto * 8), ("muy larga", corto * 700), ("rara", "Ñandú ✅ <b>x</b> & ok\nfin")):
         h = hashlib.md5(open(ruta, "rb").read()).digest()
         antes = len(pymupdf.open(ruta)[0].get_text("words"))
         s, donde = pegar(ruta, "Bodega - Canal", t, "15/12/2026 14:09")
         o = pymupdf.open(s)
         txt = " ".join(" ".join(p.get_text() for p in o).split()).replace("ﬁ", "fi")
-        esp = "nueva" if nombre in ("llena.pdf", "girada.pdf") or (tipo == "muy larga") else "libre"
+        esp = 1 if nombre == "llena.pdf" or tipo == "muy larga" else 0
         cab = all(x in txt for x in t.split()) and txt.count("entregar.") == t.count("entregar.") and txt.count("linea de la factura") == txt.count("linea")
-        ok(f"factura {nombre}, nota {tipo}: {donde}", esp in donde and cab and hashlib.md5(open(ruta, "rb").read()).digest() == h and len(o) == (2 if esp == "nueva" else 1), (donde, cab, len(o)))
+        ok(f"factura {nombre}, nota {tipo}: hoja {donde + 1}", esp == donde and cab and hashlib.md5(open(ruta, "rb").read()).digest() == h and len(o) == 1 + esp, (donde, cab, len(o)))
 ok("no pisa notas anteriores", os.path.exists(os.path.join(fac, "normal - CON NOTA (4).pdf")))
 ok("la lista no muestra las que ya tienen nota", len(motor.listar_pdf(fac)) == 4)
+# ---- primera hoja, debajo de "NO SE ADMITE DEVOLUCIÓN", y mover a gusto
+def factura_real(nombre, hojas=1, pie=780, tam=(612, 792)):
+    doc = pymupdf.open(); p = doc.new_page(width=tam[0], height=tam[1])
+    for y in range(40, 540, 14): p.insert_text((40, y), "dato de la factura", fontsize=9)
+    p.insert_text((37, 560), "NO SE ADMITE DEVOLUCIÓN EN FACTURAS A CONSUMIDOR FINAL", fontsize=8)
+    p.insert_text((37, pie), "Desarrollado por ejemplo", fontsize=7)
+    for _ in range(hojas - 1): doc.new_page(width=tam[0], height=tam[1]).insert_text((40, 60), "otra hoja")
+    r = os.path.join(T, nombre); doc.save(r); return r
+envio = "Ventas: Datos de Envio:\n\nNombres: Pedro Ejemplo\nDirección: Calle Muestra y Modelo\nCiudad: Portoviejo\nProvincia: Manabí\nCI o Ruc: 1300000000\nDirección de correo electrónico:\nejemplo@correo.com\nTeléfono: 0990000000"
+for nombre, k in (("carta.pdf", {}), ("a4.pdf", {"tam": (595, 842), "pie": 800}), ("dos_hojas.pdf", {"hojas": 2}), ("pie_alto.pdf", {"pie": 712})):
+    ruta = factura_real(nombre, **k); s, hoja = pegar(ruta, "Bodega - Canal", envio, "15/12/2026 15:00")
+    o = pymupdf.open(s); p = o[0]; w = p.get_text("words")
+    frase = max(x[3] for x in w if "DEVOLUCI" in x[4]); ini = min(x[1] for x in w if x[4] == "INTERNA"); fin = max(x[3] for x in w if x[4] == "0990000000"); pie = min(x[1] for x in w if x[4] == "Desarrollado")
+    ok(f"{nombre}: primera hoja, justo debajo de la frase y encima del pie", hoja == 0 and len(o) == k.get("hojas", 1) and 0 < ini - frase < 25 and fin < pie, (hoja, len(o), frase, ini, fin, pie))
+ruta = factura_real("mover.pdf")
+for caja in ((50, 60, 250, 160), (300, 600, 612, 792), (0, 0, 612, 792)):
+    s, hoja = pegar(ruta, "Bodega", envio, "15/12/2026", sitio=(0, caja))
+    w = [x for x in pymupdf.open(s)[0].get_text("words") if x[4] in ("INTERNA", "Portoviejo", "0990000000")]
+    ok(f"mover: queda donde se pidió {caja}", len(w) == 3 and all(x[0] >= caja[0] and x[1] >= caja[1] and x[2] <= caja[2] and x[3] <= caja[3] for x in w), w)
+d_ = pn.abrir(ruta); l1 = pn.poner(d_, 0, (30, 580, 250, 680), "B", envio, ""); l2 = pn.poner(d_, 0, (30, 400, 580, 760), "B", envio, "")
+ok("estirar: la letra crece sola", l2 > l1, (l1, l2))
+ok("avisa si tapa la factura, y no si está en blanco", pn.tapa(pn.abrir(ruta)[0], (30, 30, 200, 100)) and not pn.tapa(pn.abrir(ruta)[0], (30, 580, 500, 700)))
+try:
+    pn.poner(pn.abrir(ruta), 0, (30, 580, 120, 600), "B", envio * 5, ""); ok("cuadro muy chico: avisa", False)
+except ValueError as e:
+    ok("cuadro muy chico: avisa", "Agranda" in str(e))
+
 c = pymupdf.open(); c.new_page(); clave = os.path.join(fac, "clave.pdf"); c.save(clave, encryption=pymupdf.PDF_ENCRYPT_AES_256, user_pw="x")
 try:
     pegar(clave, "a", "b", "c"); ok("PDF con clave: avisa", False)
@@ -222,6 +250,31 @@ ok("factura: guarda lo corregido", D.guardado and "nota corregida" in pymupdf.op
 open(os.path.join(fac, "rota.pdf"), "wb").write(b"no soy pdf")
 P.pegar_en_factura(P.actual()); D = P._dialogo; D.elegir(os.path.join(fac, "rota.pdf")); QTest.qWait(300)
 ok("factura dañada: avisa y no deja guardar", "No pude" in D.vista.text() and not D.b1.isEnabled()); D.reject()
+from PySide6.QtCore import QPoint, Qt
+shutil.copy(factura_real("arrastrar.pdf", hojas=2), os.path.join(fac, "arrastrar.pdf"))
+P.pegar_en_factura(dict(P.actual(), texto=envio)); D = P._dialogo; D.elegir(os.path.join(fac, "arrastrar.pdf")); QTest.qWait(400)
+H_ = D.hoja; c0 = H_.caja; e_ = H_.esc()
+def arrastra(x1, y1, dx, dy):
+    a, b = QPoint(round(x1 * e_), round(y1 * e_)), QPoint(round((x1 + dx) * e_), round((y1 + dy) * e_))
+    QTest.mousePress(H_, Qt.LeftButton, Qt.NoModifier, a); QTest.mouseMove(H_, (a + b) / 2); QTest.mouseMove(H_, b); QTest.mouseRelease(H_, Qt.LeftButton, Qt.NoModifier, b); QTest.qWait(60)
+ok("la nota se ve al abrir, sin tener que bajar", D.zona.viewport().rect().contains(H_.mapTo(D.zona.viewport(), H_._pant().center().toPoint())))
+ok("con dos hojas se puede cambiar de hoja", D.sig.isVisible() and D.n_hoja.text() == "Hoja 1 de 2", D.n_hoja.text())
+arrastra(c0.right(), c0.bottom(), -250, -60); c1 = H_.caja
+ok("ratón: estirar desde la esquina", abs(c0.width() - c1.width() - 250) < 3 and abs(c0.height() - c1.height() - 60) < 3 and D._doc_ok, (c0, c1))
+arrastra(c1.center().x(), c1.center().y(), 200, 10); c2 = H_.caja
+ok("ratón: mover", abs(c2.x() - c1.x() - 200) < 3 and abs(c2.width() - c1.width()) < 1, (c1, c2))
+arrastra(c2.center().x(), c2.center().y(), 3000, 3000); c3 = H_.caja
+ok("ratón: no se sale de la hoja", c3.right() <= 612.1 and c3.bottom() <= 792.1, c3)
+arrastra(c3.center().x(), c3.center().y(), -300, -560)
+ok("ratón: avisa al tapar la factura", "tapando" in D.info.text(), D.info.text())
+D.b_lugar.click(); QTest.qWait(50)
+ok("volver a su lugar", abs(H_.caja.x() - c0.x()) < 1 and abs(H_.caja.y() - c0.y()) < 1 and "tapando" not in D.info.text())
+D.sig.click(); QTest.qWait(50)
+ok("pasar a la hoja 2", D.n_hoja.text() == "Hoja 2 de 2" and D._doc_ok)
+D.ant.click(); QTest.qWait(50); arrastra(H_.caja.center().x(), H_.caja.center().y(), 5, 12); cf = H_.caja
+D.b1.click(); QTest.qWait(50)
+w = [x for x in pymupdf.open(D.guardado)[0].get_text("words") if x[4] == "INTERNA"]
+ok("guarda exactamente donde la dejé", w and 0 < w[0][1] - cf.y() < 15, (w, cf))
 app.clipboard().setText("[16:20, 14/12/2026] Rosa: factura pendiente"); n0 = len(P.hist.mensajes)
 P.traer_copiado(); C = P._copiado; QTest.qWait(50)
 ok("traer mensaje: se llena solo con lo copiado", (C.chat.text(), C.fecha.text(), C.texto.toPlainText()) == ("Rosa", "14/12/2026 16:20", "factura pendiente"))

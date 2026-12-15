@@ -14,7 +14,7 @@ def factura(nombre, n, cliente):
     p.draw_rect((320, 30, 560, 150)); p.insert_text((335, 60), "FACTURA", fontsize=16); p.insert_text((335, 85), f"No. 001-001-00000{n}", fontsize=11)
     p.draw_rect((35, 165, 560, 230)); p.insert_text((45, 190), f"Cliente: {cliente}", fontsize=12); p.insert_text((45, 212), "Fecha: 15/12/2026", fontsize=12)
     p.draw_rect((35, 245, 560, 330)); p.insert_text((45, 270), "1   Guitarra acústica de ejemplo            54.70", fontsize=12)
-    p.draw_rect((380, 345, 560, 420)); p.insert_text((390, 385), "Valor total   62.91", fontsize=13)
+    p.draw_rect((380, 345, 560, 420)); p.insert_text((390, 385), "Valor total   62.91", fontsize=13); p.insert_text((35, 440), "NO SE ADMITE DEVOLUCIÓN EN FACTURAS A CONSUMIDOR FINAL", fontsize=8)
     d.save(os.path.join(fac, nombre + ".pdf"))
 for i, (a, b, c) in enumerate([("FAC-001-001-000004512", 4512, "Pedro Ejemplo"), ("Maria Prueba", 4513, "Maria Prueba"), ("Luis Muestra - guitarra", 4514, "Luis Muestra"), ("Rosa Modelo", 4515, "Rosa Modelo")]):
     factura(a, b, c)
@@ -29,7 +29,7 @@ P.hist.agregar([{"k": str(i), "hora": (ahora - timedelta(minutes=c)).strftime("%
 P.lector.estado = "bien"; P._estado(); P.refrescar(); P.show(); QTest.qWait(300)
 P.grab().save(f"{sal}/1_principal.png")
 P.aviso.recibir(P.modelo.m[:3]); QTest.qWait(200); P.aviso.grab().save(f"{sal}/2_aviso.png"); P.aviso.cerrar()
-P.pegar_en_factura(P.actual()); D = P._dialogo; D.lista.setCurrentRow(0); QTest.qWait(600); D.grab().save(f"{sal}/3_factura.png"); D.reject()
+P.pegar_en_factura(P.actual()); D = P._dialogo; D.lista.setCurrentRow(0); QTest.qWait(600); D.grab().save(f"{sal}/3_factura.png"); D.sitio = (0, pymupdf.Rect(290, 470, 560, 600)); D._pintar(); QTest.qWait(200); D.grab().save(f"{sal}/7_movida.png"); D.reject()
 app.clipboard().setText("[16:20, 12/12/2026] Pedro Ejemplo: Cambiar la dirección de entrega\n[16:22, 12/12/2026] Pedro Ejemplo: Es en la calle de la Muestra 123")
 P.traer_copiado(); QTest.qWait(200); P._copiado.grab().save(f"{sal}/6_traer.png"); P._copiado.reject()
 P._opciones(); QTest.qWait(200); P._d_op.grab().save(f"{sal}/4_opciones.png"); P._d_op.reject()

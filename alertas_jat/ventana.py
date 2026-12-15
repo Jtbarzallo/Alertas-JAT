@@ -11,7 +11,7 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QCompleter, QDialog, QFi
                                QSplitter, QStyle, QStyledItemDelegate, QSystemTrayIcon, QVBoxLayout, QWidget)
 
 from . import motor, sistema
-from .pegar_nota import componer, nombre_libre
+from . import pegar_nota as pn
 
 VERDE, VERDE_CLARO, AZUL, FONDO, BORDE, GRIS = "#1E9E5A", "#E3F5EA", "#0E2A47", "#F4F6F8", "#C9D1DA", "#4A5563"
 COLOR_TIPO = {"Factura": "#1E3A8A", "Guía": "#8A4B08", "Pago": "#14713D", "Pedido": "#7A1F6B", "Cliente": "#37474F"}
@@ -216,6 +216,118 @@ def boton(texto, al_tocar, principal=False, ayuda=""):
     return b
 
 
+# ---------------------------------------------------------------- hoja donde se mueve la nota
+class Hoja(QWidget):
+    """Muestra la hoja. La nota se arrastra para moverla y se estira desde las esquinas."""
+    soltada = Signal()
+    AGARRE = 15          # mitad del cuadro verde de la esquina, en píxeles de pantalla
+
+    def __init__(self):
+        super().__init__()
+        self.fondo = self.nota = None
+        self.ancho = self.alto = 1.0      # tamaño de la hoja en puntos
+        self.caja = QRectF()
+        self._modo = None
+        self.setMouseTracking(True)
+        self.setFocusPolicy(Qt.ClickFocus)
+
+    def poner(self, fondo, ancho, alto):
+        self.fondo, self.ancho, self.alto = fondo, ancho, alto
+        self.acomodar(self._w if hasattr(self, "_w") else 500)
+
+    def acomodar(self, w):
+        self._w = max(200, int(w))
+        self.setFixedSize(self._w, int(self._w * self.alto / self.ancho))
+        self.update()
+
+    def esc(self):
+        return self.width() / self.ancho
+
+    def _pant(self):
+        e = self.esc()
+        return QRectF(self.caja.x() * e, self.caja.y() * e, self.caja.width() * e, self.caja.height() * e)
+
+    def paintEvent(self, _):
+        q = QPainter(self)
+        q.setRenderHints(QPainter.Antialiasing | QPainter.SmoothPixmapTransform)
+        q.fillRect(self.rect(), Qt.white)
+        if self.fondo:
+            q.drawPixmap(QRectF(self.rect()), self.fondo, QRectF(self.fondo.rect()))
+        if self.caja.isEmpty():
+            return
+        r = self._pant()
+        if self.nota:
+            q.setOpacity(.8 if self._modo else 1)
+            q.drawPixmap(r, self.nota, QRectF(self.nota.rect()))
+            q.setOpacity(1)
+        q.setPen(QPen(QColor(VERDE), 3, Qt.DashLine))
+        q.drawRect(r)
+        q.setPen(QPen(Qt.white, 2))
+        q.setBrush(QColor(VERDE))
+        a = self.AGARRE - 4
+        for p in (r.topLeft(), r.topRight(), r.bottomLeft(), r.bottomRight()):
+            q.drawRoundedRect(QRectF(p.x() - a, p.y() - a, 2 * a, 2 * a), 5, 5)
+
+    def _que(self, p):
+        """Qué hay bajo el ratón: una esquina ("si", "sd", "ii", "id"), "mover" o None."""
+        if self.caja.isEmpty():
+            return None
+        r, a = self._pant(), self.AGARRE
+        for n, c in (("id", r.bottomRight()), ("ii", r.bottomLeft()), ("sd", r.topRight()), ("si", r.topLeft())):
+            if abs(p.x() - c.x()) <= a and abs(p.y() - c.y()) <= a:
+                return n
+        return "mover" if r.contains(p) else None
+
+    def mousePressEvent(self, e):
+        if e.button() == Qt.LeftButton:
+            self._modo = self._que(e.position())
+            self._ini, self._antes = e.position(), QRectF(self.caja)
+            if self._modo == "mover":
+                self.setCursor(Qt.ClosedHandCursor)
+
+    def mouseMoveEvent(self, e):
+        if not self._modo:
+            q = self._que(e.position())
+            self.setCursor({None: Qt.ArrowCursor, "mover": Qt.OpenHandCursor, "si": Qt.SizeFDiagCursor, "id": Qt.SizeFDiagCursor}.get(q, Qt.SizeBDiagCursor))
+            return
+        d = (e.position() - self._ini) / self.esc()
+        self._aplicar(self._modo, d.x(), d.y())
+
+    def _aplicar(self, modo, dx, dy):
+        r = QRectF(self._antes)
+        if modo == "mover":
+            r.moveTo(min(max(0, r.x() + dx), self.ancho - r.width()), min(max(0, r.y() + dy), self.alto - r.height()))
+        else:
+            if modo[1] == "d":
+                r.setRight(min(self.ancho, max(r.left() + 90, r.right() + dx)))
+            else:
+                r.setLeft(max(0, min(r.right() - 90, r.left() + dx)))
+            if modo[0] == "i":
+                r.setBottom(min(self.alto, max(r.top() + 35, r.bottom() + dy)))
+            else:
+                r.setTop(max(0, min(r.bottom() - 35, r.top() + dy)))
+        self.caja = r
+        self.update()
+
+    def mouseReleaseEvent(self, e):
+        if self._modo:
+            cambio = self.caja != self._antes
+            self._modo = None
+            self.setCursor(Qt.OpenHandCursor)
+            self.update()
+            if cambio:
+                self.soltada.emit()
+
+    def keyPressEvent(self, e):
+        d = {Qt.Key_Left: (-4, 0), Qt.Key_Right: (4, 0), Qt.Key_Up: (0, -4), Qt.Key_Down: (0, 4)}.get(e.key())
+        if d and not self.caja.isEmpty():
+            self._antes = QRectF(self.caja)
+            self._aplicar("mover", *d)
+            self.soltada.emit()
+        else:
+            super().keyPressEvent(e)
+
+
 # ---------------------------------------------------------------- pegar en factura
 class VentanaFactura(QDialog):
     def __init__(self, mensaje, ajustes, descargas, padre=None):
@@ -223,7 +335,8 @@ class VentanaFactura(QDialog):
         self.m, self.aj = mensaje, ajustes
         self.guardado = None
         self._doc_ok = False
-        self._pix = None
+        self.sitio = None            # (hoja, caja) elegido a mano; None = lugar normal
+        self._abierta = None
         self.carpeta = ajustes["carpeta_facturas"] if os.path.isdir(ajustes["carpeta_facturas"]) else descargas
         self.setWindowTitle("Pegar la nota en una factura")
         self.setWindowFlag(Qt.WindowMaximizeButtonHint, True)
@@ -251,10 +364,23 @@ class VentanaFactura(QDialog):
 
         der = QVBoxLayout()
         todo.addLayout(der, 6)
-        der.addWidget(self._paso("3. Así queda"))
-        self.vista = QLabel("Elige una factura de la lista\npara ver cómo queda.", alignment=Qt.AlignCenter, objectName="gris", wordWrap=True)
-        self.zona = QScrollArea(widgetResizable=True, horizontalScrollBarPolicy=Qt.ScrollBarAlwaysOff)
-        self.zona.setWidget(self.vista)
+        der.addWidget(self._paso("3. Mueve la nota a donde quieras"))
+        der.addWidget(QLabel("Arrástrala con el ratón. Estírala desde los cuadros verdes: la letra crece o se achica sola.", objectName="gris", wordWrap=True))
+        barra = QHBoxLayout()
+        self.b_lugar = boton("↺ Volver a su lugar", self._a_su_lugar, ayuda="Debajo de «No se admite devolución»")
+        self.ant, self.sig = boton("◀", lambda: self._cambiar_hoja(-1), ayuda="Hoja anterior"), boton("▶", lambda: self._cambiar_hoja(1), ayuda="Hoja siguiente")
+        self.n_hoja = QLabel("", objectName="gris")
+        barra.addWidget(self.b_lugar)
+        barra.addStretch()
+        for x in (self.ant, self.n_hoja, self.sig):
+            barra.addWidget(x)
+        der.addLayout(barra)
+        self.vista = QLabel("", alignment=Qt.AlignCenter, objectName="gris", wordWrap=True)
+        self.hoja = Hoja()
+        self.hoja.soltada.connect(self._movida)
+        self.zona = QScrollArea(widgetResizable=False, horizontalScrollBarPolicy=Qt.ScrollBarAlwaysOff, verticalScrollBarPolicy=Qt.ScrollBarAlwaysOn)
+        self.zona.setWidget(self.hoja)
+        der.addWidget(self.vista, 1)
         der.addWidget(self.zona, 1)
         self.info = QLabel("Tu factura original no se cambia.", objectName="gris", wordWrap=True)
         der.addWidget(self.info)
@@ -270,6 +396,7 @@ class VentanaFactura(QDialog):
             x.setAutoDefault(False)
         self.reloj = QTimer(self, singleShot=True)
         self.reloj.timeout.connect(self._pintar)
+        self._mensaje("Elige una factura de la lista\npara ver cómo queda.")
         self._leer_carpeta()
 
     def _paso(self, t):
@@ -327,39 +454,110 @@ class VentanaFactura(QDialog):
         it = self.lista.currentItem()
         return it.data(Qt.UserRole) if it else None
 
-    def _componer(self):
-        return componer(self._ruta(), self.m["chat"], self.texto.toPlainText().strip(), fecha_nota(self.m))
+    def _nota(self):
+        return self.m["chat"], self.texto.toPlainText().strip(), fecha_nota(self.m)
 
-    def _pintar(self):
-        self._pix = None
-        self.vista.setPixmap(QPixmap())
-        if not self._ruta():
-            self.vista.setText("Elige una factura de la lista\npara ver cómo queda.")
+    def _a_su_lugar(self):
+        self.sitio = None
+        self._pintar()
+
+    def _cambiar_hoja(self, d):
+        self.sitio = self._hoja + d       # solo la hoja: la caja se busca al pintar
+        self._pintar()
+
+    def _movida(self):
+        c = self.hoja.caja
+        self.sitio = (self._hoja, pymupdf.Rect(c.left(), c.top(), c.right(), c.bottom()))
+        self._pintar(mirar=False)
+
+    def _mensaje(self, t):
+        self.vista.setText(t)
+        self.vista.setVisible(bool(t))
+        self.zona.setVisible(not t)
+        for x in (self.b_lugar, self.ant, self.sig, self.n_hoja):
+            x.setVisible(not t)
+
+    @staticmethod
+    def _foto(pag, dpi, clip=None):
+        p = pag.get_pixmap(dpi=dpi, alpha=False, clip=clip)
+        return QPixmap.fromImage(QImage(p.samples, p.width, p.height, p.stride, QImage.Format_RGB888).copy())
+
+    def _pintar(self, mirar=True):
+        self._doc_ok = False
+        self.b1.setEnabled(False)
+        self.b2.setEnabled(False)
+        ruta = self._ruta()
+        if not ruta:
+            self._mensaje("Elige una factura de la lista\npara ver cómo queda.")
             return
+        if ruta != self._abierta:            # otra factura: se empieza en el lugar normal
+            self._abierta, self.sitio = ruta, None
         if not self.texto.toPlainText().strip():
-            self.vista.setText("La nota está vacía. Escribe algo en el paso 2.")
+            self._mensaje("La nota está vacía. Escribe algo en el paso 2.")
             return
+        nota = self._nota()
+        doc = None
         try:
-            doc, donde, pag = self._componer()
-            p = doc[pag].get_pixmap(dpi=130, alpha=False)
-            self._pix = QPixmap.fromImage(QImage(p.samples, p.width, p.height, p.stride, QImage.Format_RGB888).copy())
-            doc.close()
-            self._ajustar()
+            doc = pn.abrir(ruta)
+            total = len(doc)
+            if isinstance(self.sitio, int):
+                self.sitio = pn.lugar(doc, *nota, pagina=self.sitio, obligada=True)
+            self._hoja, caja = self.sitio or pn.lugar(doc, *nota)
+            nueva = self._hoja >= total
+            if nueva:
+                fondo, r = None, doc[-1].rect
+                w, h, tapa = r.width, r.height, False
+            else:
+                pag = pn.preparar(doc[self._hoja])
+                fondo, w, h, tapa = self._foto(pag, 130), pag.rect.width, pag.rect.height, pn.tapa(pag, caja)
+            self.hoja.poner(fondo, w, h)
+            self.hoja.caja = QRectF(caja.x0, caja.y0, caja.width, caja.height)
+            self.hoja.nota = None
+            self._mensaje("")
+            self.n_hoja.setText("Hoja nueva" if nueva else f"Hoja {self._hoja + 1} de {total}")
+            for x in (self.ant, self.sig, self.n_hoja):
+                x.setVisible(total > 1 or nueva)
+            self.ant.setEnabled(self._hoja > 0)
+            self.sig.setEnabled(self._hoja < total - 1)
+            self.b_lugar.setEnabled(self.sitio is not None)
+            try:
+                letra = pn.poner(doc, self._hoja, caja, *nota)
+            except ValueError as e:
+                self._aviso(str(e), True)
+                return
+            self.hoja.nota = self._foto(doc[self._hoja], 130, caja)
+            self._sitio_final = (self._hoja, caja)
             self._doc_ok = True
             self.b1.setEnabled(True)
             self.b2.setEnabled(True)
-            self.info.setText(("La nota no cabía, así que va en una hoja nueva al final. " if donde == "hoja nueva" else "")
-                              + "Tu factura original no se cambia: se crea una copia «CON NOTA».")
+            if tapa:
+                self._aviso("⚠ La nota está tapando parte de la factura. Muévela o achícala un poco.", True)
+            elif nueva:
+                self._aviso("La nota es muy larga y no cabe en la primera hoja, así que va en una hoja nueva.", False)
+            elif letra < 8:
+                self._aviso("La letra quedó chica para que quepa. Puedes estirar la nota o borrar texto en el paso 2.", True)
+            else:
+                self._aviso("Tu factura original no se cambia: se crea una copia «CON NOTA».", False)
         except Exception as e:
-            self.vista.setText("No pude usar este PDF.\n" + (str(e) if isinstance(e, ValueError) else "Puede estar dañado. Prueba con otro."))
+            self._mensaje("No pude usar este PDF.\n" + (str(e) if isinstance(e, ValueError) else "Puede estar dañado. Prueba con otro."))
+        finally:
+            if doc:
+                doc.close()
+            self.hoja.update()
+        if mirar:
+            QTimer.singleShot(0, self._mirar_nota)
+
+    def _aviso(self, t, fuerte):
+        self.info.setText(t)
+        self.info.setStyleSheet("color: #B3261E; font-weight: bold;" if fuerte else "")
+
+    def _mirar_nota(self):
+        self._ajustar()
+        r = self.hoja._pant()
+        self.zona.verticalScrollBar().setValue(int(r.center().y() - self.zona.viewport().height() / 2))
 
     def _ajustar(self):
-        if self._pix:
-            an = max(200, self.zona.viewport().width() - 4)
-            r = self.devicePixelRatioF()
-            x = self._pix.scaledToWidth(int(min(an * r, self._pix.width() * 1.5)), Qt.SmoothTransformation)
-            x.setDevicePixelRatio(r)
-            self.vista.setPixmap(x)
+        self.hoja.acomodar(self.zona.viewport().width())
 
     def resizeEvent(self, e):
         super().resizeEvent(e)
@@ -369,10 +567,7 @@ class VentanaFactura(QDialog):
         if not self._doc_ok:
             return
         try:
-            doc, _, _ = self._componer()
-            destino = nombre_libre(self._ruta())
-            doc.save(destino, garbage=3, deflate=True)
-            doc.close()
+            destino, _ = pn.pegar(self._ruta(), *self._nota(), sitio=self._sitio_final)
         except Exception as e:
             QMessageBox.warning(self, "No se pudo guardar", f"No pude guardar la factura con la nota.\n\n{e}")
             return

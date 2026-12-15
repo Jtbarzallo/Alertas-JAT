@@ -25,7 +25,16 @@ Lluvia de ideas: leer los chats guardados de WhatsApp (descartado: están cifrad
 - [x] ➕ Traer mensaje viejo o de otro chat (botón bajo la lista y en el menú junto al reloj)
 - [x] Si no se sabe la fecha, no se inventa
 
+## Hecho en v1.2.0 (15 dic 2026)
+Jorge: "debe salir en la primera hoja después de: no se admite devolución" y "poder mover a gusto el mensaje y ajustarlo donde se desea".
+Causa: en una factura tamaño carta el mensaje no cabía por poco con letra 14 y se iba a una hoja nueva. Debía achicar la letra.
+- [x] La nota va en la primera hoja, debajo de "NO SE ADMITE DEVOLUCIÓN", con la letra más grande que quepa
+- [x] Arrastrar para mover, estirar desde las esquinas (la letra se ajusta sola), flechas del teclado, "Volver a su lugar", cambiar de hoja
+- [x] Aviso si la nota tapa la factura o si la letra quedó chica
+- [x] Confirmado por Jorge en la práctica: los avisos de su WhatsApp real sí llegan (factura 3896)
+
 ## Pendientes / ideas
+- [ ] Recordar el último lugar elegido a mano para la siguiente factura
 - [ ] Elegir qué chats avisan y silenciar los demás
 - [ ] Aviso distinto para palabras urgentes
 - [ ] Pendiente / Hecho y "Recordarme luego"
