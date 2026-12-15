@@ -1,6 +1,7 @@
 """Pega una nota en un PDF. Nunca cambia el original: crea '<nombre> - CON NOTA.pdf'.
 
-Lugar normal: primera hoja, debajo de "NO SE ADMITE DEVOLUCIÓN…". La letra se achica hasta caber.
+Lugar normal: primera hoja, debajo de "NO SE ADMITE DEVOLUCIÓN…", del tamaño de un post-it (7,6 x 7,6 cm).
+La letra se achica hasta caber; si el mensaje es largo, el post-it se ensancha.
 La persona puede moverla o cambiarle el tamaño: entonces se pasa la hoja y la caja.
 """
 import html
@@ -10,8 +11,10 @@ import pymupdf
 
 from .motor import sin_tildes
 
-LETRA_MAX, LETRA_MIN, LETRA_TOPE = 14, 6.5, 30     # normal, la más chica en automático, la más grande si agranda la caja
+LETRA_MAX, LETRA_MIN, LETRA_TOPE = 14, 6.5, 18     # normal, la más chica en automático, la más grande si agranda la caja
 MARGEN = 7
+POSTIT = 216                       # 3 pulgadas (7,6 cm): el tamaño de un post-it
+LETRA_POSTIT = 8                   # si la letra quedara más chica que esto, el post-it se ensancha
 
 
 def abrir(ruta):
@@ -105,6 +108,14 @@ def lugar(doc, titulo, texto, fecha, pagina=0, obligada=False):
         for hueco in (_bajo_devolucion(pag, ocup), _mayor_hueco(pag, ocup)):
             if not hueco or hueco.height < 20 or hueco.width < 80:
                 continue
+            # 1) post-it cuadrado; 2) el mismo alto pero más ancho si el mensaje es largo
+            alto = min(POSTIT, hueco.height)
+            ancho = min(POSTIT, hueco.width)
+            while alto >= 90 and ancho <= hueco.width:
+                if _letra_para(nota, ancho - 2 * MARGEN, alto - 2 * MARGEN, LETRA_POSTIT, LETRA_POSTIT):
+                    return pagina, pymupdf.Rect(hueco.x0, hueco.y0, hueco.x0 + ancho, hueco.y0 + alto)
+                ancho += 18
+            # 3) todo el espacio, con la letra que quepa
             letra = _letra_para(nota, hueco.width - 2 * MARGEN, hueco.height - 2 * MARGEN, LETRA_MAX, LETRA_MIN)
             if letra:
                 alto = _alto(nota, hueco.width - 2 * MARGEN, letra) + 2 * MARGEN + 1

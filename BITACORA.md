@@ -16,3 +16,6 @@
 - Primera factura real con nota: salió en una hoja nueva porque no cabía por poco. Ahora va en la primera hoja, debajo de "NO SE ADMITE DEVOLUCIÓN", y la letra se achica lo necesario.
 - La nota se mueve y se estira con el ratón; se guarda exactamente donde quedó. Avisa si tapa texto de la factura.
 - El aviso de WhatsApp real funcionó.
+
+## 15 dic 2026: v1.3.0
+- La nota sale del tamaño de un post-it (7,6 x 7,6 cm), debajo de "NO SE ADMITE DEVOLUCIÓN". Si el mensaje es largo se ensancha para que la letra no baje de 8.

@@ -160,6 +160,11 @@ for nombre, k in (("carta.pdf", {}), ("a4.pdf", {"tam": (595, 842), "pie": 800})
     o = pymupdf.open(s); p = o[0]; w = p.get_text("words")
     frase = max(x[3] for x in w if "DEVOLUCI" in x[4]); ini = min(x[1] for x in w if x[4] == "INTERNA"); fin = max(x[3] for x in w if x[4] == "0990000000"); pie = min(x[1] for x in w if x[4] == "Desarrollado")
     ok(f"{nombre}: primera hoja, justo debajo de la frase y encima del pie", hoja == 0 and len(o) == k.get("hojas", 1) and 0 < ini - frase < 25 and fin < pie, (hoja, len(o), frase, ini, fin, pie))
+ruta = factura_real("postit.pdf", pie=790)
+for n_, t_ in (("corto", "Llamar antes de entregar."), ("datos de envío", envio)):
+    h_, c_ = pn.lugar(pn.abrir(ruta), "Bodega - Canal", t_, "15/12/2026 15:00")
+    ok(f"post-it de 7,6 cm: {n_}", h_ == 0 and abs(c_.width - 216) < 1 and 205 < c_.height <= 216 and pn.poner(pn.abrir(ruta), 0, c_, "Bodega - Canal", t_, "15/12/2026 15:00") >= 8, c_)
+h_, c_ = pn.lugar(pn.abrir(ruta), "Bodega", "Llamar al cliente antes de entregar y confirmar la dirección. " * 18, ""); ok("mensaje largo: el post-it se ensancha y sigue en la primera hoja", h_ == 0 and c_.width > 216 and c_.x1 < 612, c_)
 ruta = factura_real("mover.pdf")
 for caja in ((50, 60, 250, 160), (300, 600, 612, 792), (0, 0, 612, 792)):
     s, hoja = pegar(ruta, "Bodega", envio, "15/12/2026", sitio=(0, caja))
@@ -200,7 +205,7 @@ HM = Historial(os.path.join(T, "m"), os.path.join(T, "md"), "PC")
 ok("lo traído se guarda con su fecha y respaldo", HM.mensajes[0]["hora"] == "2026-12-10 08:00:00" and len(Historial._leer(HM.respaldo)) == 2 and HM.mensajes[1]["f"] == "")
 ok("Excel: si no se sabe la fecha, va vacía", list(csv.reader(open(HM.excel, encoding="utf-8-sig", newline=""), delimiter=";"))[-1][0] == "")
 s_, _ = pegar(os.path.join(fac, "normal.pdf"), "Bodega", "hola", "")
-ok("nota sin fecha en la factura: no inventa", "WhatsApp · no es parte" in pymupdf.open(s_)[0].get_text(), pymupdf.open(s_)[0].get_text()[-90:])
+ok("nota sin fecha en la factura: no inventa", "WhatsApp · no es parte" in " ".join(pymupdf.open(s_)[0].get_text().split()), pymupdf.open(s_)[0].get_text()[-90:])
 
 # ---- ajustes
 a = sistema.Ajustes(os.path.join(T, "aj"), os.path.join(T, "ajd")); a["letra"] = 20
@@ -259,13 +264,13 @@ def arrastra(x1, y1, dx, dy):
     QTest.mousePress(H_, Qt.LeftButton, Qt.NoModifier, a); QTest.mouseMove(H_, (a + b) / 2); QTest.mouseMove(H_, b); QTest.mouseRelease(H_, Qt.LeftButton, Qt.NoModifier, b); QTest.qWait(60)
 ok("la nota se ve al abrir, sin tener que bajar", D.zona.viewport().rect().contains(H_.mapTo(D.zona.viewport(), H_._pant().center().toPoint())))
 ok("con dos hojas se puede cambiar de hoja", D.sig.isVisible() and D.n_hoja.text() == "Hoja 1 de 2", D.n_hoja.text())
-arrastra(c0.right(), c0.bottom(), -250, -60); c1 = H_.caja
-ok("ratón: estirar desde la esquina", abs(c0.width() - c1.width() - 250) < 3 and abs(c0.height() - c1.height() - 60) < 3 and D._doc_ok, (c0, c1))
+arrastra(c0.right(), c0.bottom(), -60, -40); c1 = H_.caja
+ok("ratón: estirar desde la esquina", abs(c0.width() - c1.width() - 60) < 3 and abs(c0.height() - c1.height() - 40) < 3 and D._doc_ok, (c0, c1))
 arrastra(c1.center().x(), c1.center().y(), 200, 10); c2 = H_.caja
 ok("ratón: mover", abs(c2.x() - c1.x() - 200) < 3 and abs(c2.width() - c1.width()) < 1, (c1, c2))
 arrastra(c2.center().x(), c2.center().y(), 3000, 3000); c3 = H_.caja
 ok("ratón: no se sale de la hoja", c3.right() <= 612.1 and c3.bottom() <= 792.1, c3)
-arrastra(c3.center().x(), c3.center().y(), -300, -560)
+arrastra(c3.center().x(), c3.center().y(), -480, -400)
 ok("ratón: avisa al tapar la factura", "tapando" in D.info.text(), D.info.text())
 D.b_lugar.click(); QTest.qWait(50)
 ok("volver a su lugar", abs(H_.caja.x() - c0.x()) < 1 and abs(H_.caja.y() - c0.y()) < 1 and "tapando" not in D.info.text())

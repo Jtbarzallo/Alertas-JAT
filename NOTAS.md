@@ -1,6 +1,7 @@
-**Alertas JAT 1.2.0**: guarda solos tus avisos de WhatsApp en Windows y los pega en tus facturas.
+**Alertas JAT 1.3.0**: guarda solos tus avisos de WhatsApp en Windows y los pega en tus facturas.
 
-- Nuevo: la nota sale en la primera hoja, debajo de "No se admite devolución", y puedes moverla y estirarla con el ratón
+- Nuevo: la nota tiene el tamaño de un post-it (7,6 cm)
+- La nota sale en la primera hoja, debajo de "No se admite devolución", y puedes moverla y estirarla con el ratón
 - ➕ Traer mensaje viejo o de otro chat (cópialo en WhatsApp y el programa lo ordena)
 - Aviso grande abajo a la derecha, uno solo aunque lleguen varios mensajes
 - Historial automático con buscador, respaldo en Documentos\Alertas JAT y archivo para Excel
