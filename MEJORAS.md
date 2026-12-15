@@ -19,6 +19,12 @@ Nuevo:
 
 Lo que hacía lento al anterior: copiaba y consultaba la base cada 3 segundos aunque nada cambiara. Ahora solo trabaja si hubo cambios.
 
+## Hecho en v1.1.0 (15 dic 2026)
+Jorge: "¿y si necesito pegar mensajes de días anteriores y de otro chat?"
+Lluvia de ideas: leer los chats guardados de WhatsApp (descartado: están cifrados y sería saltarse su protección); automatizar WhatsApp Web (descartado: frágil y WhatsApp puede bloquear la cuenta); copiar en WhatsApp y que el programa ordene solo nombre, fecha y texto (elegido: sirve para cualquier día y chat).
+- [x] ➕ Traer mensaje viejo o de otro chat (botón bajo la lista y en el menú junto al reloj)
+- [x] Si no se sabe la fecha, no se inventa
+
 ## Pendientes / ideas
 - [ ] Elegir qué chats avisan y silenciar los demás
 - [ ] Aviso distinto para palabras urgentes

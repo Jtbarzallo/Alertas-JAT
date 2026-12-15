@@ -2,7 +2,7 @@
 import json, os, subprocess, sys, tempfile, time, urllib.request
 
 NOMBRE = "Alertas JAT"
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 REPO = "Jtbarzallo/Alertas-JAT"
 WIN = sys.platform == "win32"
 EMPACADO = getattr(sys, "frozen", False)

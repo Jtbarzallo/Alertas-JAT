@@ -7,3 +7,7 @@
 - 78 pruebas duras. GitHub Actions: pruebas, .exe, prueba de arranque, imágenes y publicación.
 - Publicado v1.0.0 en GitHub. En Windows: 78 pruebas bien, el .exe arranca, sigue abierto y solo queda una copia.
 - Falta confirmar con el WhatsApp real de Jorge.
+
+## 15 dic 2026: v1.1.0
+- Nuevo botón "➕ Traer mensaje viejo o de otro chat": lee lo copiado de WhatsApp (uno o varios mensajes), separa nombre, fecha y texto, lo guarda en el historial y lo puede pegar en una factura.
+- WhatsApp no da nombre ni fecha al copiar un solo mensaje: se piden, y la fecha puede quedar vacía.

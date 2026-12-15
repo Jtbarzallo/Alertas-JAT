@@ -155,6 +155,25 @@ ok("sugiere por número", motor.sugerir(rs, "Ana", "manda la factura 3801") == r
 ok("sugiere por nombre y apellido", motor.sugerir(rs, "Bodega", "pedido de carlos cuenca") == rs[1:2])
 ok("no inventa sugerencias", motor.sugerir(rs, "Carlos", "hola") == [])
 
+# ---- mensajes copiados de WhatsApp
+lc = motor.leer_copiado
+r = lc("[16:20, 14/12/2026] Ana Pérez: Enviar hoy\nla guitarra: negra\n[16:22, 14/12/2026] Ana Pérez: gracias")
+ok("copiar varios de una persona: nombre, fecha y texto", r == {"chat": "Ana Pérez", "fecha": "14/12/2026 16:20", "texto": "Enviar hoy\nla guitarra: negra\ngracias"}, r)
+r = lc("[4:20 p. m., 13/12/2026] Ana: uno\r\n[9:05 a. m., 14/12/2026] Luis: dos")
+ok("copiar de varias personas y días: cada uno con su nombre y hora", r == {"chat": "", "fecha": "13/12/2026 al 14/12/2026", "texto": "13/12 16:20 Ana: uno\n14/12 09:05 Luis: dos"}, r)
+ok("12 de la noche y 12 del día", lc("[12:05 a. m., 14/12/2026] A: x")["fecha"].endswith("00:05") and lc("[12:05 p. m., 14/12/2026] A: x")["fecha"].endswith("12:05"))
+ok("WhatsApp en inglés (mes/día)", lc("[4:20 PM, 12/14/2026] A: x")["fecha"] == "14/12/2026 16:20")
+ok("número sin guardar como contacto", lc("[16:20, 14/12/2026] +593 99 123 4567: hola")["chat"] == "+593 99 123 4567")
+for t in ("hola, qué tal", "[nota] Ana: hola", "[99:99, 45/45/2026] A: x", ""):
+    ok(f"no inventa nombre ni fecha: {t!r}", lc(t) == {"chat": "", "texto": t, "fecha": ""}, lc(t))
+HM = Historial(os.path.join(T, "m"), os.path.join(T, "md"), "PC")
+HM.agregar([motor.nota_a_mano("Bodega", "viejo", "10/12/2026 08:00"), motor.nota_a_mano("Otro", "sin saber cuándo", "")])
+HM = Historial(os.path.join(T, "m"), os.path.join(T, "md"), "PC")
+ok("lo traído se guarda con su fecha y respaldo", HM.mensajes[0]["hora"] == "2026-12-10 08:00:00" and len(Historial._leer(HM.respaldo)) == 2 and HM.mensajes[1]["f"] == "")
+ok("Excel: si no se sabe la fecha, va vacía", list(csv.reader(open(HM.excel, encoding="utf-8-sig", newline=""), delimiter=";"))[-1][0] == "")
+s_, _ = pegar(os.path.join(fac, "normal.pdf"), "Bodega", "hola", "")
+ok("nota sin fecha en la factura: no inventa", "WhatsApp · no es parte" in pymupdf.open(s_)[0].get_text(), pymupdf.open(s_)[0].get_text()[-90:])
+
 # ---- ajustes
 a = sistema.Ajustes(os.path.join(T, "aj"), os.path.join(T, "ajd")); a["letra"] = 20
 shutil.rmtree(os.path.join(T, "aj"))
@@ -203,6 +222,13 @@ ok("factura: guarda lo corregido", D.guardado and "nota corregida" in pymupdf.op
 open(os.path.join(fac, "rota.pdf"), "wb").write(b"no soy pdf")
 P.pegar_en_factura(P.actual()); D = P._dialogo; D.elegir(os.path.join(fac, "rota.pdf")); QTest.qWait(300)
 ok("factura dañada: avisa y no deja guardar", "No pude" in D.vista.text() and not D.b1.isEnabled()); D.reject()
+app.clipboard().setText("[16:20, 14/12/2026] Rosa: factura pendiente"); n0 = len(P.hist.mensajes)
+P.traer_copiado(); C = P._copiado; QTest.qWait(50)
+ok("traer mensaje: se llena solo con lo copiado", (C.chat.text(), C.fecha.text(), C.texto.toPlainText()) == ("Rosa", "14/12/2026 16:20", "factura pendiente"))
+C.b2.click(); QTest.qWait(150)
+ok("traer mensaje: queda en la lista y abre la factura", len(P.hist.mensajes) == n0 + 1 and P.actual()["chat"] == "Rosa" and P._dialogo and P._dialogo.texto.toPlainText() == "factura pendiente")
+P._dialogo.reject(); app.clipboard().clear(); P.traer_copiado(); C = P._copiado
+ok("traer sin haber copiado: explica y no deja guardar", "Todavía no" in C.aviso.text() and not C.b1.isEnabled()); C.reject()
 for _ in range(12): P._letra(1)
 ok("letra grande con tope", P.aj["letra"] == 26)
 P._opciones(); QTest.qWait(50); P._d_op.reject()

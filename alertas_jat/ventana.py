@@ -6,7 +6,7 @@ import pymupdf
 from PySide6.QtCore import (QAbstractListModel, QModelIndex, QObject, QPointF, QRect, QRectF, QSize, QStandardPaths, Qt, QTimer, Signal)
 from PySide6.QtGui import QAction, QColor, QFont, QFontMetrics, QIcon, QImage, QKeySequence, QPainter, QPainterPath, QPen, QPixmap, QShortcut
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
-from PySide6.QtWidgets import (QApplication, QCheckBox, QDialog, QFileDialog, QFrame, QHBoxLayout, QLabel, QLineEdit, QListView,
+from PySide6.QtWidgets import (QApplication, QCheckBox, QCompleter, QDialog, QFileDialog, QFrame, QHBoxLayout, QLabel, QLineEdit, QListView,
                                QListWidget, QListWidgetItem, QMainWindow, QMenu, QMessageBox, QPlainTextEdit, QPushButton, QScrollArea,
                                QSplitter, QStyle, QStyledItemDelegate, QSystemTrayIcon, QVBoxLayout, QWidget)
 
@@ -53,7 +53,17 @@ def fecha_amable(h):
     return d.strftime("%d/%m/%Y %H:%M")
 
 
-def fecha_nota(h):
+def cuando(m):
+    """Fecha para mostrar. En las notas agregadas a mano se muestra la que puso la persona."""
+    if "f" in m:
+        return m["f"] or "Sin fecha"
+    return fecha_amable(m["hora"])
+
+
+def fecha_nota(m):
+    if "f" in m:
+        return m["f"]
+    h = m["hora"]
     try:
         return datetime.strptime(h, "%Y-%m-%d %H:%M:%S").strftime("%d/%m/%Y %H:%M")
     except ValueError:
@@ -167,7 +177,7 @@ class Pintor(QStyledItemDelegate):
         q.drawLine(r.bottomLeft(), r.bottomRight())
         x, an = r.left() + 16, r.width() - 28
         fg, fn, fc = QFontMetrics(g), QFontMetrics(n), QFontMetrics(c)
-        hora = fecha_amable(m["hora"])
+        hora = cuando(m)
         ah = fc.horizontalAdvance(hora)
         y = r.top() + 10
         q.setFont(c)
@@ -318,7 +328,7 @@ class VentanaFactura(QDialog):
         return it.data(Qt.UserRole) if it else None
 
     def _componer(self):
-        return componer(self._ruta(), self.m["chat"], self.texto.toPlainText().strip(), fecha_nota(self.m["hora"]))
+        return componer(self._ruta(), self.m["chat"], self.texto.toPlainText().strip(), fecha_nota(self.m))
 
     def _pintar(self):
         self._pix = None
@@ -372,6 +382,74 @@ class VentanaFactura(QDialog):
                 sistema.abrir(destino)
             except OSError as e:
                 QMessageBox.warning(self, "Se guardó, pero no se pudo abrir", f"La factura está en:\n{destino}\n\n{e}")
+        self.accept()
+
+
+# ---------------------------------------------------------------- mensaje viejo o de otro chat
+class VentanaCopiado(QDialog):
+    """Trae un mensaje de cualquier día o chat: se copia en WhatsApp y se pega aquí."""
+
+    def __init__(self, chats, padre=None):
+        super().__init__(padre)
+        self.resultado, self.a_factura = None, False
+        self.setWindowTitle("Traer mensaje copiado de WhatsApp")
+        self.resize(760, 640)
+        v = QVBoxLayout(self)
+        v.setSpacing(9)
+        v.addWidget(QLabel("1. En WhatsApp copia el mensaje", objectName="paso"))
+        v.addWidget(QLabel("Uno solo: clic derecho en el mensaje › Copiar.\nVarios: clic derecho › Seleccionar, marca los que quieras y toca Copiar.", objectName="gris", wordWrap=True))
+        f = QHBoxLayout()
+        f.addWidget(QLabel("2. Revisa el mensaje", objectName="paso"), 1)
+        f.addWidget(boton("📋 Pegar aquí", self.traer))
+        v.addLayout(f)
+        self.texto = QPlainTextEdit(placeholderText="Aquí sale el mensaje que copiaste.")
+        v.addWidget(self.texto, 1)
+        v.addWidget(QLabel("3. ¿De quién o de qué chat es?", objectName="paso"))
+        self.chat = QLineEdit(placeholderText="Por ejemplo: Bodega")
+        c = QCompleter(chats, self)
+        c.setCaseSensitivity(Qt.CaseInsensitive)
+        c.setFilterMode(Qt.MatchContains)
+        self.chat.setCompleter(c)
+        v.addWidget(self.chat)
+        v.addWidget(QLabel("4. Fecha del mensaje (si no la sabes, déjala vacía)", objectName="paso"))
+        self.fecha = QLineEdit(placeholderText="Por ejemplo: 14/12/2026 16:20")
+        v.addWidget(self.fecha)
+        self.aviso = QLabel("", objectName="gris", wordWrap=True)
+        v.addWidget(self.aviso)
+        b = QHBoxLayout()
+        b.addWidget(boton("Cancelar", self.reject))
+        b.addStretch()
+        self.b1 = boton("💾 Guardar en la lista", lambda: self._listo(False))
+        self.b2 = boton("📎 Pegar en factura", lambda: self._listo(True), True)
+        b.addWidget(self.b1)
+        b.addWidget(self.b2)
+        v.addLayout(b)
+        for x in self.findChildren(QPushButton):
+            x.setAutoDefault(False)
+        self.texto.textChanged.connect(self._revisar)
+        self.traer()
+        self._revisar()
+
+    def traer(self):
+        t = QApplication.clipboard().text()
+        if not t.strip():
+            self.aviso.setText("Todavía no has copiado nada. Copia el mensaje en WhatsApp y toca «Pegar aquí».")
+            return
+        r = motor.leer_copiado(t[:20000])
+        self.texto.setPlainText(r["texto"])
+        self.chat.setText(r["chat"])
+        self.fecha.setText(r["fecha"])
+        self.aviso.setText("Puse el nombre y la fecha que traía el mensaje." if r["chat"] and r["fecha"] else
+                           "Son mensajes de varias personas: escribe el nombre del chat." if r["fecha"] else
+                           "WhatsApp no dice el nombre ni la fecha cuando copias un solo mensaje: escríbelos tú.")
+
+    def _revisar(self):
+        for b in (self.b1, self.b2):
+            b.setEnabled(bool(self.texto.toPlainText().strip()))
+
+    def _listo(self, factura):
+        self.resultado = motor.nota_a_mano(self.chat.text(), self.texto.toPlainText(), self.fecha.text())
+        self.a_factura = factura
         self.accept()
 
 
@@ -547,7 +625,12 @@ class Principal(QMainWindow):
         self.lista.setUniformItemSizes(True)
         self.lista.setMinimumWidth(380)
         self.lista.selectionModel().currentChanged.connect(lambda *_: self._mostrar())
-        s.addWidget(self.lista)
+        izq = QWidget()
+        iv = QVBoxLayout(izq)
+        iv.setContentsMargins(0, 0, 0, 0)
+        iv.addWidget(self.lista, 1)
+        iv.addWidget(boton("➕ Traer mensaje viejo o de otro chat", self.traer_copiado, ayuda="Cópialo en WhatsApp y tráelo aquí"))
+        s.addWidget(izq)
         d = QFrame()
         d.setStyleSheet(f"QFrame#det {{ background: white; border: 1px solid {BORDE}; border-radius: 9px; }}")
         d.setObjectName("det")
@@ -589,7 +672,7 @@ class Principal(QMainWindow):
         self.ban = QSystemTrayIcon(QIcon(hacer_icono(64)), self)
         self.ban.setToolTip("Alertas JAT: atento a WhatsApp")
         self._menu = QMenu()
-        for t, x in (("Abrir Alertas JAT", self.traer), ("Salir (deja de avisar)", self.salir)):
+        for t, x in (("Abrir Alertas JAT", self.traer), ("Traer mensaje copiado de WhatsApp", self.traer_copiado), ("Salir (deja de avisar)", self.salir)):
             ac = QAction(t, self._menu)
             ac.triggered.connect(lambda *_, x=x: x())
             self._menu.addAction(ac)
@@ -686,14 +769,14 @@ class Principal(QMainWindow):
         self.b_copiar.setText("📋 Copiar")
         if m:
             self.nombre.setText(m["chat"])
-            self.cuando.setText(fecha_amable(m["hora"]) + (f" · {m['cat']}" if m["cat"] else ""))
+            self.cuando.setText(cuando(m) + (f" · {m['cat']}" if m["cat"] else ""))
             self.texto.setPlainText(m["texto"])
         else:
             busca = self.buscar.text() or self.tipo
             self.nombre.setText("No encontré mensajes" if busca else "Todavía no hay mensajes")
             self.cuando.setText("")
             self.texto.setPlainText("Prueba con otra palabra o toca «Todos»." if busca else
-                                    "Cuando te llegue un WhatsApp aparecerá aquí solo.\n\nDeja WhatsApp abierto en la computadora. Si tienes ese mismo chat abierto en pantalla, Windows no avisa y no se puede guardar.")
+                                    "Cuando te llegue un WhatsApp aparecerá aquí solo.\n\nDeja WhatsApp abierto en la computadora. Si tienes ese mismo chat abierto en pantalla, Windows no avisa y no se puede guardar.\n\nPara un mensaje de otro día o de otro chat, toca «➕ Traer mensaje viejo o de otro chat».")
 
     def _ver(self, m):
         self.buscar.clear()
@@ -719,6 +802,25 @@ class Principal(QMainWindow):
         for t, b in self.tipos.items():
             b.setChecked(t == self.tipo)
             b.setStyleSheet(f"background: {AZUL}; color: white; border-color: {AZUL};" if t == self.tipo else "")
+
+    def traer_copiado(self):
+        if getattr(self, "_copiado", None):
+            self._copiado.activateWindow()
+            return
+        self.traer()
+        chats = list(dict.fromkeys(m["chat"] for m in reversed(self.hist.mensajes)))
+        d = self._copiado = VentanaCopiado(chats, self)
+        d.finished.connect(lambda _: self._traido(d))
+        d.open()
+
+    def _traido(self, d):
+        self._copiado = None
+        if d.resultado:
+            self.hist.agregar([d.resultado])
+            self._ver(d.resultado)
+            self._estado()
+            if d.a_factura:
+                QTimer.singleShot(0, lambda: self.pegar_en_factura(d.resultado))
 
     def pegar_en_factura(self, m):
         if not m:

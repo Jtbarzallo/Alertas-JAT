@@ -1,5 +1,5 @@
 """Motor de Alertas JAT (sin ventanas, se prueba solo): lee los avisos de WhatsApp y guarda el historial."""
-import csv, hashlib, html, json, os, re, shutil, sqlite3, tempfile, unicodedata
+import csv, hashlib, html, json, os, re, shutil, sqlite3, tempfile, unicodedata, uuid
 import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta
 
@@ -28,6 +28,67 @@ def categoria(titulo, texto):
         if patron.search(t):
             return nombre
     return ""
+
+
+# ---------------------------------------------------------------- mensajes copiados de WhatsApp
+_COPIADO = re.compile(r"^[\u200e\u200f\s]*\[([^\]\n]{6,40})\][ \u00a0]([^:\n]{1,80}): ?", re.M)
+
+
+def _fecha_copiada(s):
+    """"14:09, 15/12/2026" o "2:09 p. m., 15/12/2026" -> datetime (o None)."""
+    f = re.search(r"(\d{1,4})[/.-](\d{1,2})[/.-](\d{2,4})", s)
+    h = re.search(r"(\d{1,2}):(\d{2})", s)
+    if not f or not h:
+        return None
+    a, b, c = (int(x) for x in f.groups())
+    d, m, y = (c, b, a) if a > 31 else (a, b, c)
+    if m > 12:                           # WhatsApp en inglés: mes/día/año
+        d, m = m, d
+    hora = int(h[1])
+    t = re.sub(r"[\W\d_]", "", s.lower())
+    if t == "pm" and hora < 12:
+        hora += 12
+    if t == "am" and hora == 12:
+        hora = 0
+    try:
+        return datetime(y + 2000 if y < 100 else y, m, d, hora, int(h[2]))
+    except ValueError:
+        return None
+
+
+def leer_copiado(texto):
+    """Ordena lo copiado de WhatsApp. Devuelve {"chat", "texto", "fecha"}; lo que no se sabe va vacío."""
+    texto = (texto or "").replace("\r\n", "\n").strip()
+    marcas = list(_COPIADO.finditer(texto))
+    partes = []
+    if marcas and marcas[0].start() == 0:
+        for i, m in enumerate(marcas):
+            fin = marcas[i + 1].start() if i + 1 < len(marcas) else len(texto)
+            partes.append((_fecha_copiada(m[1]), m[2].strip(), texto[m.end():fin].strip()))
+    if not partes or any(p[0] is None for p in partes):     # un solo mensaje copiado: WhatsApp no pone nombre ni fecha
+        return {"chat": "", "texto": texto, "fecha": ""}
+    nombres, dias = {p[1] for p in partes}, {p[0].date() for p in partes}
+    if len(nombres) == 1 and len(dias) == 1:
+        cuerpo = "\n".join(p[2] for p in partes)
+    else:
+        cuerpo = "\n".join(p[0].strftime("%d/%m %H:%M ") + (f"{p[1]}: " if len(nombres) > 1 else "") + p[2] for p in partes)
+    a, b = partes[0][0], partes[-1][0]
+    fecha = a.strftime("%d/%m/%Y %H:%M") if len(dias) == 1 else f"{a:%d/%m/%Y} al {b:%d/%m/%Y}"
+    return {"chat": nombres.pop() if len(nombres) == 1 else "", "texto": cuerpo, "fecha": fecha}
+
+
+def nota_a_mano(chat, texto, fecha):
+    """Mensaje agregado por la persona. "f" es la fecha que ella puso (vacía = no se sabe, y así se queda)."""
+    d = None
+    f = re.match(r"\s*(\d{1,2})/(\d{1,2})/(\d{4})(?:\s+(\d{1,2}):(\d{2}))?", fecha or "")
+    if f:
+        try:
+            d = datetime(int(f[3]), int(f[2]), int(f[1]), int(f[4] or 0), int(f[5] or 0))
+        except ValueError:
+            pass
+    d = d or datetime.now()
+    return {"k": "m" + uuid.uuid4().hex[:15], "hora": d.strftime("%Y-%m-%d %H:%M:%S"), "chat": chat.strip() or "WhatsApp",
+            "texto": texto.strip(), "cat": categoria(chat, texto), "f": (fecha or "").strip()}
 
 
 # ---------------------------------------------------------------- avisos de Windows
@@ -182,7 +243,7 @@ class Historial:
                 for linea in f:
                     try:
                         m = json.loads(linea)
-                        salida.append({c: str(m[c]) for c in ("k", "hora", "chat", "texto")} | {"cat": str(m.get("cat", ""))})
+                        salida.append({c: str(m[c]) for c in ("k", "hora", "chat", "texto")} | {"cat": str(m.get("cat", ""))} | ({"f": str(m["f"])} if "f" in m else {}))
                     except Exception:
                         continue         # renglón dañado (se fue la luz): se salta y se conserva el resto
         except OSError:
@@ -234,7 +295,8 @@ class Historial:
             if modo == "w":
                 w.writerow(["Fecha", "Hora", "Chat", "Tipo", "Mensaje"])
             for m in mensajes:
-                w.writerow([m["hora"][:10], m["hora"][11:], celda(m["chat"]), m["cat"], celda(m["texto"])])
+                sin = m.get("f") == ""        # nota a mano sin fecha: no se inventa una
+                w.writerow(["" if sin else m["hora"][:10], "" if sin else m["hora"][11:], celda(m["chat"]), m["cat"], celda(m["texto"])])
 
     def guardar_pendiente(self):
         """Reescribe completo lo que antes no se pudo guardar. Se llama cada rato."""

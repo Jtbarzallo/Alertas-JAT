@@ -24,7 +24,7 @@ def componer(ruta, titulo, texto, fecha):
     if not doc.is_pdf or not len(doc):
         raise ValueError("Este archivo no es un PDF válido.")
     e = lambda s: html.escape(s).replace("\n", "<br>")
-    h = (f'<div style="font-family:sans-serif;font-size:14px;line-height:1.25"><b style="font-size:11px;color:#14532d">NOTA INTERNA · WhatsApp · {e(fecha)} · no es parte de la factura</b>'
+    h = (f'<div style="font-family:sans-serif;font-size:14px;line-height:1.25"><b style="font-size:11px;color:#14532d">NOTA INTERNA · WhatsApp{" · " + e(fecha) if fecha else ""} · no es parte de la factura</b>'
          f'<br><b style="font-size:16px">{e(titulo)}</b><br>{e(texto)}</div>')
     pag = doc[-1]; donde = "espacio libre"
     libre = espacio_libre(pag)
