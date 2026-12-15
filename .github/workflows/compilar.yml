@@ -43,7 +43,12 @@ jobs:
           Get-Process AlertasJAT | Stop-Process
           Write-Host "OK arrancó, siguió abierto y solo queda una copia"
       - name: Imágenes de las pantallas en Windows
-        run: python pruebas/capturas.py capturas
+        shell: pwsh
+        run: |
+          python pruebas/capturas.py capturas
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          # se escriben en el registro para poder revisarlas después (datos inventados)
+          python -c "import pymupdf,base64,glob; [print('IMG_'+f[9:-4]+':'+base64.b64encode(pymupdf.Pixmap(f).tobytes('jpeg',jpg_quality=85)).decode()) for f in sorted(glob.glob('capturas/*.png'))]"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
