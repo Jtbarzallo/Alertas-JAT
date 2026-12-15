@@ -1,0 +1,2 @@
+PySide6-Essentials==6.12.1
+pymupdf==2.2

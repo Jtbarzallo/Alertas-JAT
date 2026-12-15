@@ -1,0 +1,11 @@
+bin/
+obj/
+salida/
+*.user
+.vs/
+
+__pycache__/
+build/
+dist/
+*.spec
+.venv/

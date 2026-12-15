@@ -1,0 +1,60 @@
+name: Compilar Alertas JAT
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  compilar:
+    runs-on: windows-latest
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt pyinstaller
+      - name: Pruebas duras (si una falla, no se publica)
+        run: python pruebas/probar.py
+      - name: Leer versión
+        id: ver
+        shell: pwsh
+        run: |
+          $v = (Get-Content VERSION -Raw).Trim()
+          python -c "from alertas_jat.sistema import VERSION as v; import sys; sys.exit(v != '$v')"
+          if ($LASTEXITCODE -ne 0) { Write-Error "VERSION y sistema.py no coinciden"; exit 1 }
+          "version=$v" >> $env:GITHUB_OUTPUT
+      - name: Armar AlertasJAT.exe
+        run: |
+          python -c "from PySide6.QtWidgets import QApplication; a=QApplication([]); from alertas_jat.ventana import hacer_icono; assert hacer_icono().save('icono.ico')"
+          pyinstaller --noconfirm --onefile --windowed --name AlertasJAT --icon icono.ico AlertasJAT.pyw
+      - name: Prueba de arranque (abre el .exe y revisa que siga abierto sin errores)
+        shell: pwsh
+        run: |
+          $docs = Join-Path ([Environment]::GetFolderPath("MyDocuments")) "Alertas JAT"
+          $p = Start-Process dist/AlertasJAT.exe -PassThru
+          Start-Sleep -Seconds 20
+          if ($p.HasExited) { Write-Error "Se cerró solo (código $($p.ExitCode))"; exit 1 }
+          $p2 = Start-Process dist/AlertasJAT.exe -PassThru
+          if (-not $p2.WaitForExit(20000)) { Write-Error "La segunda copia no se cerró"; exit 1 }
+          if (Test-Path "$docs\errores.log") { Get-Content "$docs\errores.log"; Write-Error "Anotó errores"; exit 1 }
+          Get-Process AlertasJAT | Stop-Process
+          Write-Host "OK arrancó, siguió abierto y solo queda una copia"
+      - name: Imágenes de las pantallas en Windows
+        run: python pruebas/capturas.py capturas
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: capturas
+          path: capturas
+      - name: Publicar versión
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $v = "${{ steps.ver.outputs.version }}"
+          gh release view "v$v" 2>$null
+          if ($LASTEXITCODE -eq 0) { gh release upload "v$v" dist/AlertasJAT.exe --clobber }
+          else { gh release create "v$v" dist/AlertasJAT.exe --title "Alertas JAT v$v" --notes-file NOTAS.md }

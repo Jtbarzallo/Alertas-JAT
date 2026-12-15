@@ -1,0 +1,8 @@
+# BITÁCORA: Alertas JAT
+
+## 15 dic 2026: v1.0.0
+- Pedido de Jorge: revisar "Alertas WhatsApp" (whatsapp_alerta.py de JAT Express), checklist y mejoras; luego "pegar la nota en un PDF, factura". Aprobó hacerlo como programa propio. El programa anterior no se tocó.
+- Python 3.12 + PySide6 + PyMuPDF. `motor.py` (avisos e historial), `pegar_nota.py` (PDF), `ventana.py`, `sistema.py`.
+- Respaldo: %LOCALAPPDATA%\AlertasJAT + Documentos\Alertas JAT (respaldo_historial_<PC>.jsonl, Historial WhatsApp <PC>.csv, respaldo_ajustes.json). El nombre de la PC evita choques en OneDrive entre las dos computadoras.
+- 78 pruebas duras. GitHub Actions: pruebas, .exe, prueba de arranque, imágenes y publicación.
+- Falta confirmar con el WhatsApp real de Jorge.
