@@ -887,7 +887,7 @@ class Principal(QMainWindow):
         QApplication.quit()
 
     def closeEvent(self, e):
-        if self._salir or not QSystemTrayIcon.isSystemTrayAvailable():
+        if self._salir:
             e.accept()
             self.salir()
             return
@@ -1131,14 +1131,18 @@ def hablar(clave, que):
         return False
     k.write(que)
     k.waitForBytesWritten(400)
+    k.waitForReadyRead(1500)          # espera el "ok": si se corta antes, Windows pierde el mensaje
     return True
 
 
 def atender(srv, v):
     k = srv.nextPendingConnection()
     if not k.bytesAvailable():
-        k.waitForReadyRead(400)
-    v.salir() if bytes(k.readAll()) == b"salir" else v.traer()
+        k.waitForReadyRead(1500)
+    que = bytes(k.readAll())
+    k.write(b"ok")
+    k.waitForBytesWritten(400)
+    v.salir() if que == b"salir" else v.traer()
 
 
 def main():

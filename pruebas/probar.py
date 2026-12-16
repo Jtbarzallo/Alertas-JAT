@@ -292,7 +292,7 @@ ok("letra grande con tope", P.aj["letra"] == 26)
 P._opciones(); QTest.qWait(50); P._d_op.reject()
 P.show(); P.close(); QTest.qWait(50)
 ok("la X no lo esconde: queda en la barra de abajo", P.isVisible() and P.isMinimized())
-import threading
+import subprocess
 from PySide6.QtNetwork import QLocalServer
 QLocalServer.removeServer("prueba_jat"); sv = QLocalServer(); sv.listen("prueba_jat"); dicho = []
 class Falsa:
@@ -300,7 +300,10 @@ class Falsa:
     def salir(self): dicho.append("salir")
 sv.newConnection.connect(lambda: ventana.atender(sv, Falsa()))
 for q in (b"abrir", b"salir"):
-    h = threading.Thread(target=ventana.hablar, args=("prueba_jat", q)); h.start(); QTest.qWait(700); h.join()
+    # desde otro programa, como en la vida real
+    h = subprocess.Popen([sys.executable, "-c", f"from PySide6.QtCore import QCoreApplication as A; a=A([]); from alertas_jat.ventana import hablar; assert hablar('prueba_jat', {q!r})"], cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    while h.poll() is None: QTest.qWait(50)
+    ok(f"le contesta a la otra copia ({q.decode()})", h.returncode == 0)
 ok("la copia abierta entiende abrir y salir", dicho == ["traer", "salir"], dicho)
 ok("sin copia abierta no habla con nadie", not ventana.hablar("nadie_jat", b"abrir"))
 ok("ningún error escondido en las ventanas", not errores, errores)
