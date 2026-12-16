@@ -1,5 +1,5 @@
 """Ventanas de Alertas JAT: lista grande de mensajes, aviso emergente y pegar la nota en una factura."""
-import os, socket, sys, threading, traceback
+import os, socket, sys, threading, time, traceback
 from datetime import date, datetime, timedelta
 
 import pymupdf
@@ -892,10 +892,10 @@ class Principal(QMainWindow):
             self.salir()
             return
         e.ignore()
-        self.hide()
+        self.showMinimized()          # nunca se esconde: queda en la barra de abajo
         if not getattr(self, "_dicho", False):
             self._dicho = True
-            self.ban.showMessage("Alertas JAT sigue atento", "Está junto al reloj. Para cerrarlo: clic derecho en su dibujo y «Salir».", QIcon(hacer_icono(64)))
+            self.ban.showMessage("Alertas JAT sigue atento", "Está en la barra de abajo. Para cerrarlo del todo: Opciones › Cerrar el programa.", QIcon(hacer_icono(64)))
 
     # ---- mensajes
     def _revisar(self):
@@ -1065,6 +1065,7 @@ class Principal(QMainWindow):
         v.addWidget(c)
         v.addWidget(boton("📊 Abrir el historial en Excel", self._excel))
         v.addWidget(boton("📁 Abrir la carpeta del respaldo", self._carpeta))
+        v.addWidget(boton("✖ Cerrar el programa (deja de avisar)", self.salir))
         v.addWidget(QLabel(f"Tus mensajes se guardan solos y tienen respaldo en:\n{self.docs}", objectName="gris", wordWrap=True))
         v.addWidget(firma(self.aj["letra"]))
         f = QHBoxLayout()
@@ -1122,6 +1123,24 @@ class Principal(QMainWindow):
             self.b_version.setText("No se pudo. Tocar para reintentar")
 
 
+def hablar(clave, que):
+    """Le habla a la copia que ya está abierta. False si no hay ninguna."""
+    k = QLocalSocket()
+    k.connectToServer(clave)
+    if not k.waitForConnected(400):
+        return False
+    k.write(que)
+    k.waitForBytesWritten(400)
+    return True
+
+
+def atender(srv, v):
+    k = srv.nextPendingConnection()
+    if not k.bytesAvailable():
+        k.waitForReadyRead(400)
+    v.salir() if bytes(k.readAll()) == b"salir" else v.traer()
+
+
 def main():
     app = QApplication(sys.argv)
     app.setApplicationName(sistema.NOMBRE)
@@ -1136,19 +1155,28 @@ def main():
 
     # una sola copia abierta: la segunda trae al frente a la primera
     clave = "AlertasJAT_" + (os.environ.get("USERNAME") or os.environ.get("USER") or "x")
-    k = QLocalSocket()
-    k.connectToServer(clave)
-    if k.waitForConnected(400):
-        k.write(b"abrir")
-        k.waitForBytesWritten(400)
+    if not sistema.en_lugar_fijo():          # recién descargado: se instala, deja su icono y abre esa copia
+        try:
+            if hablar(clave, b"salir"):
+                time.sleep(2)
+            sistema.cerrar_copias()
+            sistema.instalarse()
+            return 0
+        except Exception:
+            sistema.anotar_error(docs, traceback.format_exc())      # igual funciona desde donde está
+    if hablar(clave, b"abrir"):
         return 0
+    try:
+        sistema.poner_iconos()
+        sistema.anotar_version()
+    except Exception:
+        sistema.anotar_error(docs, traceback.format_exc())
     QLocalServer.removeServer(clave)
     srv = QLocalServer()
     srv.listen(clave)
 
     app.setStyleSheet(estilo(sistema.Ajustes(datos, docs)["letra"]))
     v = Principal(datos, docs, s(QStandardPaths.DownloadLocation))
-    srv.newConnection.connect(lambda: (srv.nextPendingConnection(), v.traer()))
-    if "--oculto" not in sys.argv or not QSystemTrayIcon.isSystemTrayAvailable():
-        v.show()
+    srv.newConnection.connect(lambda: atender(srv, v))
+    v.showMinimized() if "--oculto" in sys.argv else v.show()
     return app.exec()

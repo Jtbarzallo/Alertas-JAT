@@ -34,14 +34,36 @@ jobs:
         shell: pwsh
         run: |
           $docs = Join-Path ([Environment]::GetFolderPath("MyDocuments")) "Alertas JAT"
-          $p = Start-Process dist/AlertasJAT.exe -PassThru
-          Start-Sleep -Seconds 20
-          if ($p.HasExited) { Write-Error "Se cerró solo (código $($p.ExitCode))"; exit 1 }
-          $p2 = Start-Process dist/AlertasJAT.exe -PassThru
-          if (-not $p2.WaitForExit(20000)) { Write-Error "La segunda copia no se cerró"; exit 1 }
+          $fijo = "$env:LOCALAPPDATA\Programs\AlertasJAT\AlertasJAT.exe"
+          function Corre($ruta) { [bool](Get-Process AlertasJAT* -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $ruta }) }
+          # la persona tiene abierta la versión vieja, con el nombre que le puso el navegador
+          $vieja = Join-Path $env:RUNNER_TEMP "AlertasJAT (1).exe"
+          Invoke-WebRequest https://github.com/Jtbarzallo/Alertas-JAT/releases/download/v1.3.0/AlertasJAT.exe -OutFile $vieja
+          Start-Process $vieja
+          Start-Sleep 15
+          if (-not (Corre $vieja)) { Write-Error "No abrió la versión vieja"; exit 1 }
+          Start-Process dist/AlertasJAT.exe
+          Start-Sleep 35
+          if (Corre $vieja) { Write-Error "La vieja sigue abierta"; exit 1 }
+          if (-not (Corre $fijo)) { Write-Error "No corre la copia instalada"; exit 1 }
+          $sh = New-Object -ComObject WScript.Shell
+          foreach ($c in "Desktop", "Programs") {
+            $l = Join-Path ([Environment]::GetFolderPath($c)) "Alertas JAT.lnk"
+            if (-not (Test-Path $l)) { Write-Error "Falta el icono en $c"; exit 1 }
+            if ($sh.CreateShortcut($l).TargetPath -ne $fijo) { Write-Error "El icono apunta mal"; exit 1 }
+          }
+          # desde el icono, con el programa ya abierto: sigue habiendo una sola copia
+          Invoke-Item (Join-Path ([Environment]::GetFolderPath("Desktop")) "Alertas JAT.lnk")
+          Start-Sleep 12
+          $n = @(Get-Process AlertasJAT | Where-Object { $_.MainWindowHandle -ne 0 }).Count
+          if ($n -ne 1) { Write-Error "Hay $n ventanas"; exit 1 }
+          # reinstalar encima y volver a abrir desde el icono
+          Start-Process dist/AlertasJAT.exe
+          Start-Sleep 25
+          if (-not (Corre $fijo)) { Write-Error "No reabrió al instalar otra vez"; exit 1 }
           if (Test-Path "$docs\errores.log") { Get-Content "$docs\errores.log"; Write-Error "Anotó errores"; exit 1 }
           Get-Process AlertasJAT | Stop-Process
-          Write-Host "OK arrancó, siguió abierto y solo queda una copia"
+          Write-Host "OK se instala, deja su icono, reemplaza a la vieja y queda una sola copia"
       - name: Imágenes de las pantallas en Windows
         shell: pwsh
         run: |

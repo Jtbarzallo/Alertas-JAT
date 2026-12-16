@@ -19,3 +19,6 @@
 
 ## 15 dic 2026: v1.3.0
 - La nota sale del tamaño de un post-it (7,6 x 7,6 cm), debajo de "NO SE ADMITE DEVOLUCIÓN". Si el mensaje es largo se ensancha para que la letra no baje de 8.
+
+## 16 dic 2026: v1.4.0
+- Jorge no encontraba el programa. Causas: el navegador lo abría desde una carpeta temporal y la X lo ocultaba junto al reloj. Ahora se copia a %LOCALAPPDATA%\Programs\AlertasJAT, crea los iconos y la X solo minimiza. Los mensajes guardados no cambian de lugar.

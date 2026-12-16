@@ -36,6 +36,12 @@ Causa: en una factura tamaño carta el mensaje no cabía por poco con letra 14 y
 ## Hecho en v1.3.0 (15 dic 2026)
 - [x] Jorge: "debe ser del tamaño de un post-it": la nota sale cuadrada de 7,6 x 7,6 cm; si el mensaje es largo se ensancha
 
+## Hecho en v1.4.0 (16 dic 2026)
+Jorge: "el notificador de WhatsApp también está escondido".
+- [x] Se instala solo en un lugar fijo y deja su icono en el Escritorio y en el menú Inicio
+- [x] La X ya no lo esconde junto al reloj: lo minimiza en la barra de abajo. Para cerrarlo del todo: Opciones
+- [x] Si la versión anterior está abierta, la reemplaza sola
+
 ## Pendientes / ideas
 - [ ] Recordar el último lugar elegido a mano para la siguiente factura
 - [ ] Elegir qué chats avisan y silenciar los demás
