@@ -71,6 +71,8 @@ def fecha_nota(m):
 
 
 def hacer_icono(lado=256):
+    ruta = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sello.png")   # 🔴 sello de cera; si falta, se dibuja el de antes
+    if os.path.exists(ruta): return QPixmap(ruta).scaled(lado, lado, Qt.KeepAspectRatio, Qt.SmoothTransformation)
     p = QPixmap(lado, lado)
     p.fill(Qt.transparent)
     q = QPainter(p)
